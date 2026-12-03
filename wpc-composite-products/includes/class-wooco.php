@@ -4,6 +4,8 @@ defined( 'ABSPATH' ) || exit;
 
 if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
     class WPCleverWooco {
+        private static $cart_prices = []; // spl_object_id => [ product object, price ] set by this plugin
+
         protected static string $image_size = 'woocommerce_thumbnail';
         protected static ?self $instance = null;
 
@@ -105,6 +107,10 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             // Calculate price
             add_action( 'woocommerce_before_mini_cart_contents', [ $this, 'before_mini_cart_contents' ], 9999 );
             add_action( 'woocommerce_before_calculate_totals', [ $this, 'before_calculate_totals' ], 9999 );
+
+            // Keep the cart prices set by this plugin (some filters, e.g. the scheduled sale price reconciler of WC 11.1+, may revert them)
+            add_filter( 'woocommerce_product_get_price', [ $this, 'keep_cart_price' ], PHP_INT_MAX, 2 );
+            add_filter( 'woocommerce_product_variation_get_price', [ $this, 'keep_cart_price' ], PHP_INT_MAX, 2 );
 
             // Shipping
             add_filter( 'woocommerce_cart_shipping_packages', [ $this, 'cart_shipping_packages' ] );
@@ -1024,6 +1030,28 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             WC()->cart->calculate_totals();
         }
 
+        /**
+         * Set the price of a cart item and remember it, so that get_price() always returns it.
+         *
+         * @param WC_Product $product
+         * @param float      $price
+         */
+        public function set_cart_price( $product, $price ) {
+            // keep the object in the array too, so its id cannot be reused by another object
+            self::$cart_prices[ spl_object_id( $product ) ] = [ $product, (float) $price ];
+
+            $product->set_price( $price );
+            $product->get_price(); // resynchronize the price cache
+        }
+
+        public function keep_cart_price( $price, $product ) {
+            if ( is_object( $product ) && isset( self::$cart_prices[ spl_object_id( $product ) ] ) ) {
+                return self::$cart_prices[ spl_object_id( $product ) ][1];
+            }
+
+            return $price;
+        }
+
         public function before_calculate_totals( $cart_object ) {
             if ( ! defined( 'DOING_AJAX' ) && is_admin() ) {
                 // This is necessary for WC 3.0+
@@ -1068,8 +1096,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
                     if ( $parent_product && $parent_product->is_type( 'composite' ) && method_exists( $parent_product, 'get_pricing' ) ) {
                         if ( $parent_product->get_pricing() === 'only' ) {
-                            $cart_item['data']->set_price( 0 );
-                            $cart_item['data']->get_price(); // resynchronize the price cache
+                            $this->set_cart_price( $cart_item['data'], 0 );
                         } else {
                             $new_price = false;
                             $_product  = apply_filters( 'wooco_product_original', wc_get_product( $cart_item['variation_id'] ?: $cart_item['product_id'] ), $cart_item );
@@ -1087,8 +1114,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
                             if ( $new_price ) {
                                 // set new price for child product
-                                $cart_item['data']->set_price( (float) apply_filters( 'wooco_component_product_price', $_price, $cart_item ) );
-                                $cart_item['data']->get_price(); // resynchronize the price cache
+                                $this->set_cart_price( $cart_item['data'], (float) apply_filters( 'wooco_component_product_price', $_price, $cart_item ) );
                             }
                         }
                     }
@@ -1123,8 +1149,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                     WC()->cart->cart_contents[ $cart_item_key ]['wooco_price'] = (float) apply_filters( 'wooco_composite_product_price', $price, $cart_item );
 
                     if ( $cart_item['data']->get_pricing() === 'exclude' ) {
-                        $cart_item['data']->set_price( 0 );
-                        $cart_item['data']->get_price(); // resynchronize the price cache
+                        $this->set_cart_price( $cart_item['data'], 0 );
                     }
                 }
             }
