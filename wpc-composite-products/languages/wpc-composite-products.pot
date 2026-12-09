@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: WPC Composite Products for WooCommerce 8.1.0\n"
+"Project-Id-Version: WPC Composite Products for WooCommerce 8.1.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpc-composite-products\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-03T04:19:37+00:00\n"
+"POT-Creation-Date: 2026-12-09T03:28:42+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wpc-composite-products\n"
@@ -678,7 +678,7 @@ msgid "Option none (optional component)"
 msgstr ""
 
 #: includes/class-backend.php:1286
-#: includes/class-wooco.php:1773
+#: includes/class-wooco.php:1814
 msgid "No, thanks. I don't need this"
 msgstr ""
 
@@ -692,7 +692,7 @@ msgid "Option none (required component)"
 msgstr ""
 
 #: includes/class-backend.php:1299
-#: includes/class-wooco.php:1773
+#: includes/class-wooco.php:1814
 msgid "Please make your choice here"
 msgstr ""
 
@@ -701,7 +701,7 @@ msgid "Total text"
 msgstr ""
 
 #: includes/class-backend.php:1311
-#: includes/class-wooco.php:294
+#: includes/class-wooco.php:296
 msgid "Total price:"
 msgstr ""
 
@@ -710,7 +710,7 @@ msgid "Selected text"
 msgstr ""
 
 #: includes/class-backend.php:1321
-#: includes/class-wooco.php:295
+#: includes/class-wooco.php:297
 msgid "Selected:"
 msgstr ""
 
@@ -719,7 +719,7 @@ msgid "Saved text"
 msgstr ""
 
 #: includes/class-backend.php:1331
-#: includes/class-wooco.php:296
+#: includes/class-wooco.php:298
 msgid "(saved [d])"
 msgstr ""
 
@@ -765,8 +765,8 @@ msgstr ""
 #: includes/class-backend.php:1384
 #: includes/class-backend.php:1390
 #: includes/class-backend.php:1816
-#: includes/class-wooco.php:1213
-#: includes/class-wooco.php:1238
+#: includes/class-wooco.php:1219
+#: includes/class-wooco.php:1244
 msgid "Components"
 msgstr ""
 
@@ -774,7 +774,7 @@ msgstr ""
 #: includes/class-backend.php:1396
 #: includes/class-backend.php:1403
 #: includes/class-backend.php:1779
-#: includes/class-wooco.php:1317
+#: includes/class-wooco.php:1358
 #, php-format
 msgid "Components: %s"
 msgstr ""
@@ -784,21 +784,21 @@ msgstr ""
 #: includes/class-backend.php:1416
 #: includes/class-backend.php:1785
 #: includes/class-backend.php:1787
-#: includes/class-wooco.php:1323
-#: includes/class-wooco.php:1325
+#: includes/class-wooco.php:1364
+#: includes/class-wooco.php:1366
 #, php-format
 msgid "Composite: %s"
 msgstr ""
 
 #: includes/class-backend.php:1421
 #: includes/class-backend.php:1427
-#: includes/class-wooco.php:428
+#: includes/class-wooco.php:430
 msgid "Edit"
 msgstr ""
 
 #: includes/class-backend.php:1432
 #: includes/class-backend.php:1438
-#: includes/class-wooco.php:1433
+#: includes/class-wooco.php:1474
 msgid "Update"
 msgstr ""
 
@@ -811,7 +811,7 @@ msgid "Require selection"
 msgstr ""
 
 #: includes/class-backend.php:1454
-#: includes/class-wooco.php:302
+#: includes/class-wooco.php:304
 msgid "Please choose a purchasable product for the component [name] before adding this composite to the cart."
 msgstr ""
 
@@ -820,8 +820,8 @@ msgid "Different selection"
 msgstr ""
 
 #: includes/class-backend.php:1464
-#: includes/class-wooco.php:301
-#: includes/class-wooco.php:629
+#: includes/class-wooco.php:303
+#: includes/class-wooco.php:635
 msgid "Please select a different product for each component."
 msgstr ""
 
@@ -830,7 +830,7 @@ msgid "Whole component's quantity minimum required"
 msgstr ""
 
 #: includes/class-backend.php:1475
-#: includes/class-wooco.php:299
+#: includes/class-wooco.php:301
 msgid "Please choose at least a total quantity of [min] products for the component [name]."
 msgstr ""
 
@@ -839,7 +839,7 @@ msgid "Whole component's quantity maximum reached"
 msgstr ""
 
 #: includes/class-backend.php:1486
-#: includes/class-wooco.php:300
+#: includes/class-wooco.php:302
 msgid "Sorry, you can only choose at max a total quantity of [max] products for the component [name]."
 msgstr ""
 
@@ -848,8 +848,8 @@ msgid "Minimum required"
 msgstr ""
 
 #: includes/class-backend.php:1496
-#: includes/class-wooco.php:297
-#: includes/class-wooco.php:641
+#: includes/class-wooco.php:299
+#: includes/class-wooco.php:647
 msgid "Please choose at least a total quantity of [min] products before adding this composite to the cart."
 msgstr ""
 
@@ -858,8 +858,8 @@ msgid "Maximum reached"
 msgstr ""
 
 #: includes/class-backend.php:1506
-#: includes/class-wooco.php:298
-#: includes/class-wooco.php:647
+#: includes/class-wooco.php:300
+#: includes/class-wooco.php:653
 msgid "Sorry, you can only choose at max a total quantity of [max] products before adding this composite to the cart."
 msgstr ""
 
@@ -868,8 +868,8 @@ msgid "Total minimum required"
 msgstr ""
 
 #: includes/class-backend.php:1517
-#: includes/class-wooco.php:303
-#: includes/class-wooco.php:693
+#: includes/class-wooco.php:305
+#: includes/class-wooco.php:699
 msgid "The total must meet the minimum amount of [min]."
 msgstr ""
 
@@ -878,8 +878,8 @@ msgid "Total maximum required"
 msgstr ""
 
 #: includes/class-backend.php:1528
-#: includes/class-wooco.php:304
-#: includes/class-wooco.php:699
+#: includes/class-wooco.php:306
+#: includes/class-wooco.php:705
 msgid "The total must meet the maximum amount of [max]."
 msgstr ""
 
@@ -1056,109 +1056,109 @@ msgid "%s (product not found)"
 msgstr ""
 
 #. translators: product name
-#: includes/class-wooco.php:729
-#: includes/class-wooco.php:737
-#: includes/class-wooco.php:744
-#: includes/class-wooco.php:754
-#: includes/class-wooco.php:766
-#: includes/class-wooco.php:775
-#: includes/class-wooco.php:782
-#: includes/class-wooco.php:790
-#: includes/class-wooco.php:798
+#: includes/class-wooco.php:735
+#: includes/class-wooco.php:743
+#: includes/class-wooco.php:750
+#: includes/class-wooco.php:760
+#: includes/class-wooco.php:772
+#: includes/class-wooco.php:781
+#: includes/class-wooco.php:788
+#: includes/class-wooco.php:796
 #: includes/class-wooco.php:804
-#: includes/class-wooco.php:811
-#: includes/class-wooco.php:819
-#: includes/class-wooco.php:837
-#: includes/class-wooco.php:845
-#: includes/class-wooco.php:873
-#: includes/class-wooco.php:881
-#: includes/class-wooco.php:890
-#: includes/class-wooco.php:900
+#: includes/class-wooco.php:810
+#: includes/class-wooco.php:817
+#: includes/class-wooco.php:825
+#: includes/class-wooco.php:843
+#: includes/class-wooco.php:851
+#: includes/class-wooco.php:879
+#: includes/class-wooco.php:887
+#: includes/class-wooco.php:896
+#: includes/class-wooco.php:906
 msgid "You cannot add this composite products to the cart."
 msgstr ""
 
-#: includes/class-wooco.php:736
+#: includes/class-wooco.php:742
 msgid "You can only select one product for this component."
 msgstr ""
 
-#: includes/class-wooco.php:743
+#: includes/class-wooco.php:749
 msgid "One of the component products is unavailable."
 msgstr ""
 
 #. translators: product name
-#: includes/class-wooco.php:753
-#: includes/class-wooco.php:765
-#: includes/class-wooco.php:774
-#: includes/class-wooco.php:781
+#: includes/class-wooco.php:759
+#: includes/class-wooco.php:771
+#: includes/class-wooco.php:780
+#: includes/class-wooco.php:787
 #, php-format
 msgid "\"%s\" is un-purchasable."
 msgstr ""
 
 #. translators: product name
-#: includes/class-wooco.php:789
+#: includes/class-wooco.php:795
 #, php-format
 msgid "\"%s\" is not available for this component."
 msgstr ""
 
 #. translators: product name
-#: includes/class-wooco.php:818
+#: includes/class-wooco.php:824
 #, php-format
 msgid "You cannot add another \"%s\" to your cart."
 msgstr ""
 
 #. translators: product name
-#: includes/class-wooco.php:836
+#: includes/class-wooco.php:842
 #, php-format
 msgid "\"%s\" has not enough stock."
 msgstr ""
 
 #. translators: product name
-#: includes/class-wooco.php:844
+#: includes/class-wooco.php:850
 #, php-format
 msgid "\"%s\" is protected and cannot be purchased."
 msgstr ""
 
 #. translators: 1: minimum total quantity, 2: component name
-#: includes/class-wooco.php:872
+#: includes/class-wooco.php:878
 #, php-format
 msgid "Please choose at least a total quantity of %1$s products for the component \"%2$s\"."
 msgstr ""
 
 #. translators: 1: maximum total quantity, 2: component name
-#: includes/class-wooco.php:880
+#: includes/class-wooco.php:886
 #, php-format
 msgid "Sorry, you can only choose at max a total quantity of %1$s products for the component \"%2$s\"."
 msgstr ""
 
-#: includes/class-wooco.php:899
+#: includes/class-wooco.php:905
 msgid "Missing a required component product."
 msgstr ""
 
-#: includes/class-wooco.php:1520
-#: includes/class-wooco.php:1522
+#: includes/class-wooco.php:1561
+#: includes/class-wooco.php:1563
 msgid "From"
 msgstr ""
 
-#: includes/class-wooco.php:2478
+#: includes/class-wooco.php:2519
 msgid "Before container"
 msgstr ""
 
-#: includes/class-wooco.php:2479
+#: includes/class-wooco.php:2520
 msgid "After container"
 msgstr ""
 
-#: includes/class-wooco.php:2480
+#: includes/class-wooco.php:2521
 msgid "Before component list"
 msgstr ""
 
-#: includes/class-wooco.php:2481
+#: includes/class-wooco.php:2522
 msgid "After component list"
 msgstr ""
 
-#: includes/class-wooco.php:2482
+#: includes/class-wooco.php:2523
 msgid "Before component"
 msgstr ""
 
-#: includes/class-wooco.php:2483
+#: includes/class-wooco.php:2524
 msgid "After component"
 msgstr ""

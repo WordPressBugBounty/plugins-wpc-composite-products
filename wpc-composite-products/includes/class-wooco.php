@@ -96,6 +96,8 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             add_action( 'woocommerce_checkout_create_order_line_item', [ $this, 'add_order_item_meta' ], 10, 3 );
             add_filter( 'woocommerce_order_item_name', [ $this, 'cart_item_name' ], 10, 2 );
             add_filter( 'woocommerce_order_formatted_line_subtotal', [ $this, 'formatted_line_subtotal' ], 10, 2 );
+            add_filter( 'woocommerce_order_item_display_meta_key', [ $this, 'escape_order_item_display_meta_key' ], 999, 3 );
+            add_filter( 'woocommerce_get_item_data', [ $this, 'escape_cart_item_data_keys' ], 999, 2 );
 
             if ( WPCleverWooco_Helper::get_setting( 'hide_component_order', 'no' ) === 'yes_text' || WPCleverWooco_Helper::get_setting( 'hide_component_order', 'no' ) === 'yes_list' ) {
                 add_action( 'woocommerce_order_item_meta_start', [ $this, 'order_item_meta_start' ], 10, 2 );
@@ -472,6 +474,10 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
         }
 
         public function add_cart_item_data( $cart_item_data, $product_id ) {
+            if ( ! empty( $cart_item_data['wooco_ids'] ) ) {
+                $cart_item_data['wooco_ids'] = WPCleverWooco_Helper::clean_ids( $cart_item_data['wooco_ids'] );
+            }
+
             $_product = wc_get_product( $product_id );
 
             if ( $_product && $_product->is_type( 'composite' ) && $_product->get_components() ) {
@@ -1249,10 +1255,45 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             foreach ( $formatted_meta as $key => $meta ) {
                 if ( ( $meta->key === 'wooco_ids' ) || ( $meta->key === 'wooco_parent_id' ) || ( $meta->key === 'wooco_qty' ) || ( $meta->key === 'wooco_price' ) || ( $meta->key === 'wooco_component' ) ) {
                     unset( $formatted_meta[ $key ] );
+                    continue;
+                }
+
+                if ( is_object( $meta ) && isset( $meta->display_key ) && is_scalar( $meta->display_key ) ) {
+                    $formatted_meta[ $key ]->display_key = esc_html( (string) $meta->display_key );
                 }
             }
 
             return $formatted_meta;
+        }
+
+        public function escape_order_item_display_meta_key( $display_key, $meta = null, $order_item = null ) {
+            if ( is_scalar( $display_key ) ) {
+                return esc_html( (string) $display_key );
+            }
+
+            return $display_key;
+        }
+
+        public function escape_cart_item_data_keys( $item_data, $cart_item = null ) {
+            if ( ! is_array( $item_data ) ) {
+                return $item_data;
+            }
+
+            foreach ( $item_data as $idx => $data ) {
+                if ( ! is_array( $data ) ) {
+                    continue;
+                }
+
+                if ( isset( $data['key'] ) && is_scalar( $data['key'] ) ) {
+                    $item_data[ $idx ]['key'] = esc_html( (string) $data['key'] );
+                }
+
+                if ( isset( $data['name'] ) && is_scalar( $data['name'] ) ) {
+                    $item_data[ $idx ]['name'] = esc_html( (string) $data['name'] );
+                }
+            }
+
+            return $item_data;
         }
 
         public function add_order_item_meta( $item, $cart_item_key, $values ) {
@@ -1265,7 +1306,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             }
 
             if ( isset( $values['wooco_ids'] ) ) {
-                $item->update_meta_data( 'wooco_ids', $values['wooco_ids'] );
+                $item->update_meta_data( 'wooco_ids', WPCleverWooco_Helper::clean_ids( $values['wooco_ids'] ) );
             }
 
             if ( isset( $values['wooco_price'] ) ) {
@@ -1330,7 +1371,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
         public function get_cart_item_from_session( $cart_item, $item_session_values ) {
             if ( ! empty( $item_session_values['wooco_ids'] ) ) {
-                $cart_item['wooco_ids']   = $item_session_values['wooco_ids'];
+                $cart_item['wooco_ids']   = WPCleverWooco_Helper::clean_ids( $item_session_values['wooco_ids'] );
                 $cart_item['wooco_price'] = $item_session_values['wooco_price'] ?? '';
             }
 
@@ -1416,7 +1457,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             self::show_items();
 
             $edit_link = WPCleverWooco_Helper::get_setting( 'edit_link', 'no' ) === 'yes';
-            $edit_ids  = isset( $_GET['edit'] ) ? explode( ',', base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ?? '' ) ) ) ) : [];
+            $edit_ids  = isset( $_GET['edit'] ) ? array_filter( explode( ',', WPCleverWooco_Helper::clean_ids( (string) base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ?? '' ) ) ) ) ) ) : [];
             $edit_key  = sanitize_key( wp_unslash( $_GET['key'] ?? '' ) );
 
             if ( $edit_link && ! empty( $edit_ids ) && ! empty( $edit_key ) ) {
@@ -1539,7 +1580,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
         public function order_again_cart_item_data( $item_data, $item ) {
             if ( isset( $item['wooco_ids'] ) ) {
-                $item_data['wooco_ids']         = $item['wooco_ids'];
+                $item_data['wooco_ids']         = WPCleverWooco_Helper::clean_ids( $item['wooco_ids'] );
                 $item_data['wooco_order_again'] = 'yes';
             }
 
@@ -1596,7 +1637,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             $order      = 1;
             $product_id = $product->get_id();
             $df_ids     = isset( $_GET['df'] ) ? explode( ',', sanitize_text_field( wp_unslash( $_GET['df'] ?? '' ) ) ) : [];
-            $edit_ids   = isset( $_GET['edit'] ) ? explode( ',', base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ?? '' ) ) ) ) : [];
+            $edit_ids   = isset( $_GET['edit'] ) ? array_filter( explode( ',', WPCleverWooco_Helper::clean_ids( (string) base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ?? '' ) ) ) ) ) ) : [];
 
             if ( ! empty( $edit_ids ) ) {
                 // ignore $df_ids

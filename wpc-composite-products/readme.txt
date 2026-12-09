@@ -2,8 +2,8 @@
 Contributors: wpclever
 Donate link: https://wpclever.net
 Tags: woocommerce, wpc, composite, component, kits
-Tested up to: 7.1
-Stable tag: 8.1.0
+Tested up to: 7.2
+Stable tag: 8.1.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -62,6 +62,9 @@ Please try other plugins from us:
 5. Almost done! Click Save and see the result
 
 == Changelog ==
+
+= 8.1.1 =
+* Fixed: Security - hardened wooco_ids sanitization across all cart, session, and order entry points (disallows "%" and rebuilds strictly from whitelisted id/qty/key components) and ensured order/cart item variation meta keys are HTML-escaped
 
 = 8.1.0 =
 * Fixed: Component and composite prices were reverted to the regular price in the cart by WooCommerce 11.1+ (scheduled sale price reconciler)

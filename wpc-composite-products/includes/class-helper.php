@@ -200,8 +200,9 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 			return (bool) apply_filters( 'wooco_enable_cache', false, $context );
 		}
 
-		public static function get_items( string $ids ): array {
+		public static function get_items( $ids ): array {
 			$arr = [];
+			$ids = self::clean_ids( $ids );
 
 			if ( ! empty( $ids ) ) {
 				$items = explode( ',', $ids );
@@ -258,8 +259,43 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 			return apply_filters( 'wooco_generate_key', $key );
 		}
 
-		public static function clean_ids( string $ids ): string {
-			return preg_replace( '/[^,.%\/0-9a-zA-Z]/', '', $ids );
+		/**
+		 * Normalize composite ids received from user input (request, session, order meta).
+		 * Rebuilt strictly from whitelisted id/qty/key components without percent-encoding.
+		 *
+		 * @param mixed $ids Raw wooco_ids value.
+		 *
+		 * @return string
+		 */
+		public static function clean_ids( $ids ): string {
+			if ( ! is_scalar( $ids ) ) {
+				return '';
+			}
+
+			$clean = [];
+
+			foreach ( explode( ',', (string) $ids ) as $raw ) {
+				$raw = trim( $raw );
+
+				if ( $raw === '' ) {
+					continue;
+				}
+
+				$parts = explode( '/', $raw );
+				$id    = absint( $parts[0] ?? 0 );
+
+				if ( $id <= 0 ) {
+					continue;
+				}
+
+				$qty = isset( $parts[1] ) && is_numeric( $parts[1] ) ? (float) $parts[1] : 1.0;
+				$qty = is_finite( $qty ) ? max( 0.0, $qty ) : 0.0;
+				$key = sanitize_key( $parts[2] ?? '' );
+
+				$clean[] = $key !== '' ? ( $id . '/' . $qty . '/' . $key ) : ( $id . '/' . $qty );
+			}
+
+			return implode( ',', $clean );
 		}
 
 		public static function data_attributes( array $attrs ): string {
