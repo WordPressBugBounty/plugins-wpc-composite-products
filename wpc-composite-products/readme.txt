@@ -3,7 +3,7 @@ Contributors: wpclever
 Donate link: https://wpclever.net
 Tags: woocommerce, wpc, composite, component, kits
 Tested up to: 7.2
-Stable tag: 8.1.1
+Stable tag: 8.1.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -62,6 +62,11 @@ Please try other plugins from us:
 5. Almost done! Click Save and see the result
 
 == Changelog ==
+
+= 8.1.2 =
+* Fixed: Required two taps to select component products in List and Grid layouts on mobile devices
+* Fixed: Security - hardened input sanitization, output escaping, nonce verification, and AJAX capability checks
+* Updated: Compatible with WP 7.2 & Woo 11.4
 
 = 8.1.1 =
 * Fixed: Security - hardened wooco_ids sanitization across all cart, session, and order entry points (disallows "%" and rebuilds strictly from whitelisted id/qty/key components) and ensured order/cart item variation meta keys are HTML-escaped

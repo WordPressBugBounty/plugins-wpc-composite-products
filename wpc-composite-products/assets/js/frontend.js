@@ -216,43 +216,132 @@
         wooco_init($wrap, 'on_select', $selected);
     });
 
-    $(document).on('click touch', '.wooco_component_product_selection_item', function (e) {
-        if ($(e.target).closest('.wooco_component_product_selection_item_qty').length === 0 && !$(e.target).is('a, a *')) {
-            // check on select
-            var $this = $(this);
-            var $selection = $this.closest('.wooco_component_product_selection');
-            var $component = $this.closest('.wooco_component_product');
-            var $wrap = $this.closest('.wooco-wrap');
+    function wooco_is_item_interactive_target(target) {
+        return $(target).closest('.wooco_component_product_selection_item_qty, a, input, select, button, textarea, label').length > 0;
+    }
 
-            if ($component.attr('data-multiple') === 'yes') {
-                // multiple selection
-                if ($this.hasClass('wooco_item_selected')) {
-                    $this.removeClass('wooco_item_selected');
-                    wooco_deselect($this, $selection, $component);
-                } else {
-                    $this.addClass('wooco_item_selected');
-                    wooco_selected($this, $selection, $component);
-                }
-            } else {
-                // single selection
-                if ($this.hasClass('wooco_item_selected')) {
-                    // remove
-                    $component.attr('data-id', '-1');
-                    $component.attr('data-price', '');
-                    $component.attr('data-price-html', '');
-                    $component.attr('data-regular-price', '');
-                    $this.removeClass('wooco_item_selected');
-                    wooco_deselect($this, $selection, $component);
-                } else {
-                    $selection.find('.wooco_component_product_selection_item').removeClass('wooco_item_selected');
-                    $this.addClass('wooco_item_selected');
-                    wooco_selected($this, $selection, $component);
-                }
+    function wooco_bind_single_tap(selector, handler, shouldIgnoreTarget) {
+        var touchState = null;
+
+        $(document).on('touchstart', selector, function (e) {
+            var orig = e.originalEvent;
+
+            this._woocoTouchHandledAt = 0;
+
+            if (!orig || !orig.touches || orig.touches.length !== 1 || (shouldIgnoreTarget && shouldIgnoreTarget(e.target))) {
+                touchState = null;
+                return;
             }
 
-            wooco_init($wrap, 'on_click', $this);
+            touchState = {
+                el: this,
+                startX: orig.touches[0].clientX,
+                startY: orig.touches[0].clientY,
+                startTime: Date.now(),
+                moved: false,
+            };
+        });
+
+        $(document).on('touchmove', selector, function (e) {
+            if (!touchState) {
+                return;
+            }
+
+            var orig = e.originalEvent;
+
+            if (!orig || !orig.touches || orig.touches.length !== 1) {
+                touchState.moved = true;
+                return;
+            }
+
+            if (Math.abs(orig.touches[0].clientX - touchState.startX) > 10 || Math.abs(orig.touches[0].clientY - touchState.startY) > 10) {
+                touchState.moved = true;
+            }
+        });
+
+        $(document).on('touchcancel', selector, function () {
+            touchState = null;
+        });
+
+        $(document).on('touchend', selector, function (e) {
+            var state = touchState;
+
+            touchState = null;
+
+            if (!state || state.el !== this || state.moved || (Date.now() - state.startTime > 500)) {
+                return;
+            }
+
+            if (shouldIgnoreTarget && shouldIgnoreTarget(e.target)) {
+                return;
+            }
+
+            this._woocoTouchHandledAt = Date.now();
+
+            if (!e.originalEvent || e.originalEvent.cancelable !== false) {
+                e.preventDefault();
+            }
+
+            if (document.activeElement && $(document.activeElement).is('input, textarea, select')) {
+                document.activeElement.blur();
+            }
+
+            handler.call(this, e);
+        });
+
+        $(document).on('click', selector, function (e) {
+            if (this._woocoTouchHandledAt && (Date.now() - this._woocoTouchHandledAt < 500)) {
+                return;
+            }
+
+            if (shouldIgnoreTarget && shouldIgnoreTarget(e.target)) {
+                return;
+            }
+
+            handler.call(this, e);
+        });
+    }
+
+    wooco_bind_single_tap('.wooco_component_product_selection_item', function () {
+        // check on select
+        var $this = $(this);
+
+        if ($this.attr('data-purchasable') === 'no') {
+            return;
         }
-    });
+
+        var $selection = $this.closest('.wooco_component_product_selection');
+        var $component = $this.closest('.wooco_component_product');
+        var $wrap = $this.closest('.wooco-wrap');
+
+        if ($component.attr('data-multiple') === 'yes') {
+            // multiple selection
+            if ($this.hasClass('wooco_item_selected')) {
+                $this.removeClass('wooco_item_selected');
+                wooco_deselect($this, $selection, $component);
+            } else {
+                $this.addClass('wooco_item_selected');
+                wooco_selected($this, $selection, $component);
+            }
+        } else {
+            // single selection
+            if ($this.hasClass('wooco_item_selected')) {
+                // remove
+                $component.attr('data-id', '-1');
+                $component.attr('data-price', '');
+                $component.attr('data-price-html', '');
+                $component.attr('data-regular-price', '');
+                $this.removeClass('wooco_item_selected');
+                wooco_deselect($this, $selection, $component);
+            } else {
+                $selection.find('.wooco_component_product_selection_item').removeClass('wooco_item_selected');
+                $this.addClass('wooco_item_selected');
+                wooco_selected($this, $selection, $component);
+            }
+        }
+
+        wooco_init($wrap, 'on_click', $this);
+    }, wooco_is_item_interactive_target);
 
     $(document).on('select2:select', '.wooco_component_product_select', function (e) {
         var $this = $(this);

@@ -271,7 +271,7 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
                                             if ( ! empty( $_product_ids ) ) {
                                                 foreach ( $_product_ids as $_product_id ) {
                                                     // unresolved references are rendered too, so they are not dropped on save
-                                                    echo WPCleverWooco_Helper::product_option_html( $_product_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                                                    WPCleverWooco_Helper::print_product_option_html( $_product_id );
                                                 }
                                             }
                                             ?>
@@ -300,7 +300,7 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
                                             if ( ! empty( $_product_ids ) ) {
                                                 foreach ( $_product_ids as $_product_id ) {
                                                     // unresolved references are rendered too, so they are not dropped on save
-                                                    echo WPCleverWooco_Helper::product_option_html( $_product_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                                                    WPCleverWooco_Helper::print_product_option_html( $_product_id );
                                                 }
                                             }
                                             ?>
@@ -320,7 +320,7 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
                                             <?php
                                             if ( ! empty( $component['default'] ) ) {
                                                 // unresolved references are rendered too, so they are not dropped on save
-                                                echo WPCleverWooco_Helper::product_option_html( $component['default'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                                                WPCleverWooco_Helper::print_product_option_html( $component['default'] );
                                             }
                                             ?>
                                         </select> </label>
@@ -489,19 +489,19 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
         <?php }
 
         public function ajax_add_component() {
-            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'wooco_nonce' ) ) {
+            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'wooco_nonce' ) || ! current_user_can( 'edit_products' ) ) {
                 die( 'Permissions check failed!' );
             }
 
             $component = [];
-            $form_data = isset( $_POST['form_data'] ) ? sanitize_post( wp_unslash( $_POST['form_data'] ) ) : '';
+            $form_data = isset( $_POST['form_data'] ) ? wp_strip_all_tags( wp_unslash( $_POST['form_data'] ) ) : '';
 
             if ( ! empty( $form_data ) ) {
                 $components = [];
                 parse_str( $form_data, $components );
 
                 if ( isset( $components['wooco_components'] ) && is_array( $components['wooco_components'] ) ) {
-                    $component = reset( $components['wooco_components'] );
+                    $component = WPCleverWooco_Helper::sanitize_array( (array) reset( $components['wooco_components'] ) );
                 }
             }
 
@@ -519,7 +519,7 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
             }
 
             $pid       = absint( sanitize_text_field( wp_unslash( $_POST['pid'] ) ) );
-            $form_data = isset( $_POST['form_data'] ) ? sanitize_post( wp_unslash( $_POST['form_data'] ) ) : '';
+            $form_data = isset( $_POST['form_data'] ) ? wp_strip_all_tags( wp_unslash( $_POST['form_data'] ) ) : '';
 
             if ( $pid && $form_data ) {
                 $components = [];
@@ -542,6 +542,11 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
             }
 
             $product_id = absint( wp_unslash( $_POST['pid'] ?? 0 ) );
+
+            if ( ! $product_id || ! current_user_can( 'edit_post', $product_id ) ) {
+                die( 'Permissions check failed!' );
+            }
+
             $components = get_post_meta( $product_id, 'wooco_components', true );
             echo '<textarea style="width: 100%; height: 200px">' . esc_textarea( ! empty( $components ) ? serialize( $components ) : '' ) . '</textarea>';
             echo '<div>' . esc_html__( 'You can copy this field and use it for a CSV import file.', 'wpc-composite-products' ) . '</div>';
@@ -554,22 +559,41 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
                 die( 'Permissions check failed!' );
             }
 
+            // Capability check - admin only
+            if ( ! current_user_can( 'edit_products' ) ) {
+                die( 'Permissions check failed!' );
+            }
+
+            $taxonomy = sanitize_text_field( wp_unslash( $_REQUEST['taxonomy'] ?? '' ) );
+            $term     = sanitize_text_field( wp_unslash( $_REQUEST['term'] ?? '' ) );
+
+            // Validate taxonomy exists and belongs to product
+            if ( empty( $taxonomy ) || ! taxonomy_exists( $taxonomy ) || ! is_object_in_taxonomy( 'product', $taxonomy ) ) {
+                wp_send_json( [] );
+            }
+
+            // Limit search term length
+            if ( empty( $term ) || mb_strlen( $term ) > 100 ) {
+                wp_send_json( [] );
+            }
+
             $return = [];
 
             $args = [
-                    'taxonomy'   => sanitize_text_field( wp_unslash( $_REQUEST['taxonomy'] ?? '' ) ),
+                    'taxonomy'   => $taxonomy,
                     'orderby'    => 'id',
                     'order'      => 'ASC',
                     'hide_empty' => false,
                     'fields'     => 'all',
-                    'name__like' => sanitize_text_field( wp_unslash( $_REQUEST['term'] ?? '' ) ),
+                    'name__like' => $term,
+                    'number'     => 50,
             ];
 
             $terms = get_terms( $args );
 
             if ( is_array( $terms ) && count( $terms ) ) {
-                foreach ( $terms as $term ) {
-                    $return[] = [ $term->slug, $term->name ];
+                foreach ( $terms as $t ) {
+                    $return[] = [ $t->slug, $t->name ];
                 }
             }
 
@@ -578,16 +602,19 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
 
 
         public function ajax_search_product() {
-            if ( ! isset( $_REQUEST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_REQUEST['nonce'] ) ), 'wooco_nonce' ) ) {
+            if ( ! isset( $_REQUEST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_REQUEST['nonce'] ) ), 'wooco_nonce' ) || ! current_user_can( 'edit_products' ) ) {
                 die( 'Permissions check failed!' );
             }
 
-            if ( isset( $_REQUEST['term'] ) ) {
-                $term = (string) wc_clean( wp_unslash( $_REQUEST['term'] ) );
-            }
+            $term = isset( $_REQUEST['term'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['term'] ) ) : '';
 
             if ( empty( $term ) ) {
                 wp_die();
+            }
+
+            // Limit search term length
+            if ( mb_strlen( $term ) > 100 ) {
+                wp_send_json( [] );
             }
 
             $products   = [];
@@ -642,8 +669,14 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
         }
 
         public function admin_menu_content() {
+            if ( ! current_user_can( 'manage_options' ) ) {
+                return;
+            }
+
             add_thickbox();
-            $active_tab = sanitize_key( wp_unslash( $_GET['tab'] ?? 'settings' ) );
+            $migrate_nonce = isset( $_GET['_wpnonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_wpnonce'] ) ), 'wooco_migrate' );
+            $active_tab    = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'settings';
+            $active_tab    = in_array( $active_tab, [ 'how', 'settings', 'localization', 'tools', 'premium' ], true ) ? $active_tab : 'settings';
             ?>
             <div class="wpclever_settings_page wrap">
                 <div class="wpclever_settings_page_header">
@@ -668,7 +701,7 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
                     </div>
                 </div>
                 <h2></h2>
-                <?php if ( isset( $_GET['settings-updated'] ) && sanitize_text_field( wp_unslash( $_GET['settings-updated'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
+                <?php if ( isset( $_GET['settings-updated'] ) && sanitize_text_field( wp_unslash( $_GET['settings-updated'] ) ) ) { ?>
                     <div class="notice notice-success is-dismissible">
                         <p><?php esc_html_e( 'Settings updated.', 'wpc-composite-products' ); ?></p>
                     </div>
@@ -1557,10 +1590,12 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
 
                                     <?php
                                     echo '<p>';
-                                    $num   = absint( wp_unslash( $_GET['num'] ?? 50 ) );
-                                    $paged = absint( wp_unslash( $_GET['paged'] ?? 1 ) );
 
-                                    if ( isset( $_GET['act'] ) && ( $_GET['act'] === 'migrate' ) ) {
+                                    if ( $migrate_nonce && isset( $_GET['act'] ) && ( sanitize_key( wp_unslash( $_GET['act'] ) ) === 'migrate' ) ) {
+                                        $num   = isset( $_GET['num'] ) ? absint( $_GET['num'] ) : 50;
+                                        $paged = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
+                                        $num   = $num > 0 ? $num : 50;
+                                        $paged = $paged > 0 ? $paged : 1;
                                         $args = [
                                                 'post_type'      => 'product',
                                                 'posts_per_page' => $num,
@@ -1634,7 +1669,7 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
                                                 (function ($) {
                                                     $(function () {
                                                         setTimeout(function () {
-                                                            window.location.href = '<?php echo esc_url_raw( admin_url( 'admin.php?page=wpclever-wooco&tab=tools&act=migrate&num=' . $num . '&paged=' . ( $paged + 1 ) ) ); ?>';
+                                                            window.location.href = '<?php echo esc_url_raw( add_query_arg( [ 'page' => 'wpclever-wooco', 'tab' => 'tools', 'act' => 'migrate', 'num' => $num, 'paged' => $paged + 1, '_wpnonce' => wp_create_nonce( 'wooco_migrate' ) ], admin_url( 'admin.php' ) ) ); ?>';
                                                         }, 1000);
                                                     });
                                                 })(jQuery);
@@ -1643,7 +1678,7 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
                                             echo '<span style="color: #2271b1; font-weight: 700">' . esc_html__( 'Finished!', 'wpc-composite-products' ) . '</span>';
                                         }
                                     } else {
-                                        echo '<a class="button btn" href="' . esc_url( admin_url( 'admin.php?page=wpclever-wooco&tab=tools&act=migrate' ) ) . '">' . esc_html__( 'Migrate', 'wpc-composite-products' ) . '</a>';
+                                        echo '<a class="button btn" href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=wpclever-wooco&tab=tools&act=migrate' ), 'wooco_migrate' ) ) . '">' . esc_html__( 'Migrate', 'wpc-composite-products' ) . '</a>';
                                     }
                                     echo '</p>';
                                     ?>
@@ -2062,8 +2097,12 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
         }
 
         public function process_meta_composite( $post_id ) {
-            if ( isset( $_POST['wooco_components'] ) ) {
-                update_post_meta( $post_id, 'wooco_components', WPCleverWooco_Helper::normalize_components( WPCleverWooco_Helper::sanitize_array( wp_unslash( $_POST['wooco_components'] ) ) ) );
+            if ( ! isset( $_POST['woocommerce_meta_nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['woocommerce_meta_nonce'] ) ), 'woocommerce_save_data' ) || ! current_user_can( 'edit_post', $post_id ) ) {
+                return;
+            }
+
+            if ( isset( $_POST['wooco_components'] ) && is_array( $_POST['wooco_components'] ) ) {
+                update_post_meta( $post_id, 'wooco_components', WPCleverWooco_Helper::normalize_components( WPCleverWooco_Helper::sanitize_array( map_deep( wp_unslash( $_POST['wooco_components'] ), 'wp_kses_post' ) ) ) );
             }
 
             if ( isset( $_POST['wooco_pricing'] ) ) {
@@ -2105,15 +2144,15 @@ if ( ! class_exists( 'WPCleverWooco_Backend' ) ) {
             }
 
             if ( isset( $_POST['wooco_custom_price'] ) ) {
-                update_post_meta( $post_id, 'wooco_custom_price', sanitize_post_field( 'post_content', wp_unslash( $_POST['wooco_custom_price'] ), $post_id, 'display' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                update_post_meta( $post_id, 'wooco_custom_price', wp_kses_post( wp_unslash( $_POST['wooco_custom_price'] ) ) );
             }
 
             if ( isset( $_POST['wooco_before_text'] ) ) {
-                update_post_meta( $post_id, 'wooco_before_text', sanitize_post_field( 'post_content', wp_unslash( $_POST['wooco_before_text'] ), $post_id, 'display' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                update_post_meta( $post_id, 'wooco_before_text', wp_kses_post( wp_unslash( $_POST['wooco_before_text'] ) ) );
             }
 
             if ( isset( $_POST['wooco_after_text'] ) ) {
-                update_post_meta( $post_id, 'wooco_after_text', sanitize_post_field( 'post_content', wp_unslash( $_POST['wooco_after_text'] ), $post_id, 'display' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                update_post_meta( $post_id, 'wooco_after_text', wp_kses_post( wp_unslash( $_POST['wooco_after_text'] ) ) );
             }
 
             // Save component layout setting

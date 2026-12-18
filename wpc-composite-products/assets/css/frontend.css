@@ -243,6 +243,7 @@ body.woocommerce-no-js .wooco-wrap + form.cart {
   line-height: 38px;
   text-align: center;
   cursor: pointer;
+  touch-action: manipulation;
   background-color: #fefefe;
   border: 1px solid #ddd;
   -webkit-touch-callout: none;
@@ -253,10 +254,11 @@ body.woocommerce-no-js .wooco-wrap + form.cart {
   user-select: none;
 }
 
-.wooco-minus:hover, .wooco-plus:hover {
-  background-color: #f0f0f0;
+@media (hover: hover) and (pointer: fine) {
+  .wooco-minus:hover, .wooco-plus:hover {
+    background-color: #f0f0f0;
+  }
 }
-
 /* Select2 */
 .select2-dropdown.wpc-select2-dropdown {
   border: 1px solid #aaa;
@@ -335,6 +337,7 @@ body.woocommerce-no-js .wooco-wrap + form.cart {
   border: 1px solid #dddddd;
   text-align: center;
   cursor: pointer;
+  touch-action: manipulation;
   position: relative;
   -webkit-user-select: none;
   -ms-user-select: none;
@@ -437,11 +440,24 @@ body.woocommerce-no-js .wooco-wrap + form.cart {
   visibility: hidden;
 }
 
-.wooco_component_product_selection_grid_item:hover .wooco_component_product_selection_grid_item_link, .wooco_component_product_selection_grid_item.wooco_item_selected .wooco_component_product_selection_grid_item_link {
+.wooco_component_product_selection_grid_item.wooco_item_selected .wooco_component_product_selection_grid_item_link,
+.wooco_component_product_selection_grid_item:focus-within .wooco_component_product_selection_grid_item_link {
   opacity: 1;
   visibility: visible;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .wooco_component_product_selection_grid_item:hover .wooco_component_product_selection_grid_item_link {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+@media (hover: none) {
+  .wooco_component_product_selection_grid_item_link {
+    opacity: 1;
+    visibility: visible;
+  }
+}
 .wooco_component_multiple .wooco_component_product_selection_grid_item:before {
   border-radius: 2px;
 }
@@ -462,12 +478,18 @@ body.woocommerce-no-js .wooco-wrap + form.cart {
   margin-bottom: 10px;
   border: 1px solid #dddddd;
   -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
   position: relative;
   cursor: pointer;
   font-size: 14px;
 }
-.wooco_component_product_selection_list .wooco_component_product_selection_list_item:hover {
-  border-color: #999999;
+@media (hover: hover) and (pointer: fine) {
+  .wooco_component_product_selection_list .wooco_component_product_selection_list_item:hover {
+    border-color: #999999;
+  }
 }
 .wooco_component_product_selection_list .wooco_component_product_selection_list_item[data-purchasable=no] {
   pointer-events: none;

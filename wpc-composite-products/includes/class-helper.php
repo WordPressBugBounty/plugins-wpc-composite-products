@@ -41,8 +41,12 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 			foreach ( $arr as $k => $v ) {
 				if ( is_array( $v ) ) {
 					$arr[ $k ] = self::sanitize_array( $v );
+				} elseif ( is_int( $v ) || is_float( $v ) || is_bool( $v ) ) {
+					$arr[ $k ] = $v;
+				} elseif ( $k === 'change_price_custom' ) {
+					$arr[ $k ] = is_string( $v ) ? sanitize_text_field( $v ) : '';
 				} else {
-					$arr[ $k ] = sanitize_post_field( 'post_content', $v, 0, 'db' );
+					$arr[ $k ] = is_string( $v ) ? wp_kses_post( $v ) : '';
 				}
 			}
 
@@ -163,6 +167,27 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 			return '<option value="' . esc_attr( $ref ) . '" selected="selected">' . esc_html( sprintf( __( '%s (product not found)', 'wpc-composite-products' ), $label ) ) . '</option>';
 		}
 
+		public static function print_product_option_html( $ref ): void {
+			if ( ! is_scalar( $ref ) || $ref === '' ) {
+				return;
+			}
+
+			$product_id = self::get_product_id( $ref );
+			$product    = $product_id ? wc_get_product( $product_id ) : false;
+
+			if ( $product ) {
+				echo '<option value="' . esc_attr( self::get_product_sku_or_id( $product ) ) . '" selected="selected">' . wp_kses_post( $product->get_formatted_name() ) . '</option>';
+
+				return;
+			}
+
+			$ref   = (string) $ref;
+			$label = str_starts_with( $ref, '_sku_' ) ? 'SKU: ' . substr( $ref, 5 ) : '#' . $ref;
+
+			/* translators: %s: SKU or ID of the missing product */
+			echo '<option value="' . esc_attr( $ref ) . '" selected="selected">' . esc_html( sprintf( __( '%s (product not found)', 'wpc-composite-products' ), $label ) ) . '</option>';
+		}
+
 		/**
 		 * Parse components from an import/export value (array, JSON or serialized string).
 		 *
@@ -209,9 +234,16 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 
 				foreach ( $items as $item ) {
 					$item_arr = explode( '/', $item );
-					$arr[]    = [
-						'id'  => absint( $item_arr[0] ?? 0 ),
-						'qty' => (float) ( $item_arr[1] ?? 1 ),
+					$id       = absint( $item_arr[0] ?? 0 );
+					$qty      = self::clean_ids_number( $item_arr[1] ?? 1 );
+
+					if ( $id <= 0 || $qty <= 0 ) {
+						continue;
+					}
+
+					$arr[] = [
+						'id'  => $id,
+						'qty' => $qty,
 						'key' => sanitize_key( $item_arr[2] ?? '' ),
 					];
 				}
@@ -260,6 +292,39 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 		}
 
 		/**
+		 * Clean a numeric quantity using WooCommerce stock amount rules,
+		 * always returning a finite non-negative number (integer by default unless
+		 * decimal quantities are enabled via the woocommerce_stock_amount filter).
+		 *
+		 * @param mixed $number
+		 *
+		 * @return int|float
+		 */
+		public static function clean_ids_number( $number ) {
+			if ( ! is_scalar( $number ) || '' === trim( (string) $number ) ) {
+				return 0;
+			}
+
+			$raw = (float) $number;
+
+			if ( ! is_finite( $raw ) || $raw <= 0 ) {
+				return 0;
+			}
+
+			if ( function_exists( 'wc_stock_amount' ) ) {
+				$clean = wc_stock_amount( $raw );
+			} else {
+				$clean = (int) $raw;
+			}
+
+			if ( ! is_numeric( $clean ) || ! is_finite( (float) $clean ) || $clean <= 0 ) {
+				return 0;
+			}
+
+			return $clean;
+		}
+
+		/**
 		 * Normalize composite ids received from user input (request, session, order meta).
 		 * Rebuilt strictly from whitelisted id/qty/key components without percent-encoding.
 		 *
@@ -288,8 +353,12 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 					continue;
 				}
 
-				$qty = isset( $parts[1] ) && is_numeric( $parts[1] ) ? (float) $parts[1] : 1.0;
-				$qty = is_finite( $qty ) ? max( 0.0, $qty ) : 0.0;
+				$qty = isset( $parts[1] ) ? self::clean_ids_number( $parts[1] ) : self::clean_ids_number( 1 );
+
+				if ( $qty <= 0 ) {
+					continue;
+				}
+
 				$key = sanitize_key( $parts[2] ?? '' );
 
 				$clean[] = $key !== '' ? ( $id . '/' . $qty . '/' . $key ) : ( $id . '/' . $qty );
@@ -306,6 +375,107 @@ if ( ! class_exists( 'WPCleverWooco_Helper' ) ) {
 			}
 
 			return implode( ' ', $attrs_arr );
+		}
+
+		public static function print_data_attributes( array $attrs ): void {
+			foreach ( $attrs as $key => $attr ) {
+				echo ' ' . esc_attr( 'data-' . sanitize_title( $key ) ) . '="' . esc_attr( $attr ) . '"';
+			}
+		}
+
+		public static function get_kses_allowed_html(): array {
+			$allowed_html = wp_kses_allowed_html( 'post' );
+			$global_attrs = [
+				'aria-controls'    => true,
+				'aria-current'     => true,
+				'aria-describedby' => true,
+				'aria-details'     => true,
+				'aria-expanded'    => true,
+				'aria-hidden'      => true,
+				'aria-label'       => true,
+				'aria-labelledby'  => true,
+				'aria-live'        => true,
+				'class'            => true,
+				'data-*'           => true,
+				'dir'              => true,
+				'hidden'           => true,
+				'id'               => true,
+				'lang'             => true,
+				'role'             => true,
+				'style'            => true,
+				'tabindex'         => true,
+				'title'            => true,
+			];
+
+			$allowed_html['form'] = array_merge( $global_attrs, [
+				'action'     => true,
+				'enctype'    => true,
+				'method'     => true,
+				'name'       => true,
+				'novalidate' => true,
+				'target'     => true,
+			] );
+
+			$allowed_html['label'] = array_merge( $global_attrs, [
+				'for' => true,
+			] );
+
+			$allowed_html['select'] = array_merge( $global_attrs, [
+				'autocomplete' => true,
+				'disabled'     => true,
+				'multiple'     => true,
+				'name'         => true,
+				'required'     => true,
+			] );
+
+			$allowed_html['optgroup'] = array_merge( $global_attrs, [
+				'disabled' => true,
+				'label'    => true,
+			] );
+
+			$allowed_html['option'] = array_merge( $global_attrs, [
+				'disabled' => true,
+				'label'    => true,
+				'selected' => true,
+				'value'    => true,
+			] );
+
+			$allowed_html['input'] = array_merge( $global_attrs, [
+				'autocomplete' => true,
+				'checked'      => true,
+				'disabled'     => true,
+				'inputmode'    => true,
+				'max'          => true,
+				'maxlength'    => true,
+				'min'          => true,
+				'minlength'    => true,
+				'name'         => true,
+				'pattern'      => true,
+				'placeholder'  => true,
+				'readonly'     => true,
+				'required'     => true,
+				'size'         => true,
+				'step'         => true,
+				'type'         => true,
+				'value'        => true,
+			] );
+
+			$allowed_html['button'] = array_merge( $global_attrs, [
+				'disabled' => true,
+				'name'     => true,
+				'type'     => true,
+				'value'    => true,
+			] );
+
+			$allowed_html['img'] = array_merge( $allowed_html['img'] ?? [], $global_attrs, [
+				'decoding'      => true,
+				'fetchpriority' => true,
+				'loading'       => true,
+				'sizes'         => true,
+				'srcset'        => true,
+			] );
+
+			return (array) apply_filters( 'wooco_kses_allowed_html', $allowed_html );
 		}
 
 		public static function get_term_slug( $id, string $taxonomy ): string {

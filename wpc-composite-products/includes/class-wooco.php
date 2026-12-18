@@ -139,6 +139,29 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             }, 10, 2 );
         }
 
+        protected static function can_read_product_gallery( $product ): bool {
+            if ( ! $product instanceof WC_Product ) {
+                return false;
+            }
+
+            $product_id = $product->get_id();
+
+            if ( ( 'publish' !== $product->get_status() && ! current_user_can( 'read_post', $product_id ) ) || post_password_required( $product_id ) ) {
+                return false;
+            }
+
+            if ( $product->is_type( 'variation' ) ) {
+                $parent_id = $product->get_parent_id();
+                $parent    = $parent_id ? wc_get_product( $parent_id ) : false;
+
+                if ( ! $parent || ( 'publish' !== $parent->get_status() && ! current_user_can( 'read_post', $parent_id ) ) || post_password_required( $parent_id ) ) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         public function ajax_load_gallery() {
             if ( ! apply_filters( 'wooco_disable_nonce_check', false, 'load_gallery' ) ) {
                 if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'wooco_nonce' ) ) {
@@ -152,13 +175,15 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
             $main_product_id = absint( wp_unslash( $_POST['product_id'] ?? 0 ) );
             $key             = sanitize_text_field( wp_unslash( $_POST['key'] ?? '' ) );
+            $max_items       = max( 1, absint( apply_filters( 'wooco_gallery_max_items', 100 ) ) );
+            $ids             = array_slice( array_map( 'sanitize_text_field', wp_unslash( (array) $_POST['ids'] ) ), 0, $max_items );
             $image_ids       = [];
 
-            foreach ( wp_unslash( $_POST['ids'] ?? '' ) as $id ) {
+            foreach ( $ids as $id ) {
                 $id_arr = explode( '/', $id );
                 $_id    = absint( $id_arr[0] ?? 0 );
 
-                if ( $_id && ( $_product = wc_get_product( $_id ) ) ) {
+                if ( $_id && ( $_product = wc_get_product( $_id ) ) && self::can_read_product_gallery( $_product ) ) {
                     if ( $_product_image = $_product->get_image_id() ) {
                         $image_ids[] = $_product_image;
                     }
@@ -166,7 +191,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                     if ( is_a( $_product, 'WC_Product_Variation' ) ) {
                         if ( apply_filters( 'wooco_gallery_include_product_images', false, $_product ) ) {
                             // get images from WPC Additional Variation Images
-                            $_images = array_filter( explode( ',', get_post_meta( $_id, 'wpcvi_images', true ) ) );
+                            $_images = array_filter( array_map( 'absint', explode( ',', (string) get_post_meta( $_id, 'wpcvi_images', true ) ) ) );
 
                             if ( ! empty( $_images ) ) {
                                 $image_ids = array_merge( $image_ids, $_images );
@@ -207,7 +232,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             $include_main_images   = apply_filters( 'wooco_gallery_include_main_images', false, $main_product_id );
             $include_main_featured = apply_filters( 'wooco_gallery_include_main_featured', false, $main_product_id );
 
-            if ( ( $include_main_images || $include_main_featured ) && ( $main_product = wc_get_product( $main_product_id ) ) ) {
+            if ( ( $include_main_images || $include_main_featured ) && ( $main_product = wc_get_product( $main_product_id ) ) && self::can_read_product_gallery( $main_product ) ) {
                 if ( $include_main_images ) {
                     $main_images = $main_product->get_gallery_image_ids();
 
@@ -424,12 +449,13 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
             if ( ! empty( $cart_item['wooco_ids'] ) ) {
                 $edit_url  = apply_filters( 'wooco_cart_item_edit_url', add_query_arg( [
-                        'edit' => base64_encode( $cart_item['wooco_ids'] ),
-                        'key'  => $cart_item_key
+                        'edit'   => base64_encode( $cart_item['wooco_ids'] ),
+                        'key'    => $cart_item_key,
+                        '_nonce' => wp_create_nonce( 'wooco_edit_' . $cart_item_key ),
                 ], $cart_item['data']->get_permalink() ), $cart_item, $cart_item_key );
                 $edit_link = ' <a class="wooco-cart-item-edit" href="' . esc_url( $edit_url ) . '">' . esc_html( WPCleverWooco_Helper::localization( 'cart_item_edit', esc_html__( 'Edit', 'wpc-composite-products' ) ) ) . '</a>';
 
-                echo apply_filters( 'wooco_cart_item_edit_link', $edit_link, $cart_item, $cart_item_key );
+                echo wp_kses_post( apply_filters( 'wooco_cart_item_edit_link', $edit_link, $cart_item, $cart_item_key ) );
             }
         }
 
@@ -485,7 +511,13 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                 $ids = '';
 
                 if ( isset( $_REQUEST['wooco_ids'] ) ) {
-                    $ids = WPCleverWooco_Helper::clean_ids( sanitize_text_field( wp_unslash( $_REQUEST['wooco_ids'] ?? '' ) ) );
+                    if ( ! apply_filters( 'wooco_disable_nonce_check', false, 'add_to_cart' ) ) {
+                        if ( ! isset( $_REQUEST['wooco_nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_REQUEST['wooco_nonce'] ) ), 'wooco_nonce' ) ) {
+                            return $cart_item_data;
+                        }
+                    }
+
+                    $ids = WPCleverWooco_Helper::clean_ids( sanitize_text_field( wp_unslash( $_REQUEST['wooco_ids'] ) ) );
                     unset( $_REQUEST['wooco_ids'] );
                 }
 
@@ -714,11 +746,56 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
         public function add_to_cart_validation( $passed, $product_id, $qty ) {
             if ( ( $_product = wc_get_product( $product_id ) ) && $_product->is_type( 'composite' ) && ( $components = $_product->get_components() ) ) {
+                if ( ! is_numeric( $qty ) || ! is_finite( (float) $qty ) || (float) $qty <= 0 || (float) $qty !== (float) WPCleverWooco_Helper::clean_ids_number( $qty ) ) {
+                    wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
+
+                    return false;
+                }
+
                 $ids   = '';
                 $items = [];
 
                 if ( isset( $_REQUEST['wooco_ids'] ) ) {
-                    $ids = WPCleverWooco_Helper::clean_ids( sanitize_text_field( wp_unslash( $_REQUEST['wooco_ids'] ?? '' ) ) );
+                    if ( ! apply_filters( 'wooco_disable_nonce_check', false, 'add_to_cart' ) ) {
+                        if ( ! isset( $_REQUEST['wooco_nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_REQUEST['wooco_nonce'] ) ), 'wooco_nonce' ) ) {
+                            wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
+
+                            return false;
+                        }
+                    }
+
+                    if ( ! is_scalar( $_REQUEST['wooco_ids'] ) ) {
+                        wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
+
+                        return false;
+                    }
+
+                    $raw_ids = sanitize_text_field( wp_unslash( $_REQUEST['wooco_ids'] ) );
+
+                    // Validate raw submitted quantities before clean_ids() truncates or drops invalid values.
+                    if ( $raw_ids !== '' ) {
+                        foreach ( explode( ',', $raw_ids ) as $raw_item ) {
+                            $raw_item = trim( $raw_item );
+
+                            if ( $raw_item === '' ) {
+                                continue;
+                            }
+
+                            $raw_parts = explode( '/', $raw_item );
+
+                            if ( isset( $raw_parts[1] ) ) {
+                                $raw_qty = trim( $raw_parts[1] );
+
+                                if ( ! is_numeric( $raw_qty ) || ! is_finite( (float) $raw_qty ) || (float) $raw_qty <= 0 || (float) $raw_qty !== (float) WPCleverWooco_Helper::clean_ids_number( $raw_qty ) ) {
+                                    wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
+
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+
+                    $ids = WPCleverWooco_Helper::clean_ids( $raw_ids );
                 }
 
                 if ( ! empty( $ids ) && ( $items = WPCleverWooco_Helper::get_items( $ids ) ) ) {
@@ -798,26 +875,40 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                             return false;
                         }
 
+                        if ( ! is_numeric( $item_qty ) || ! is_finite( (float) $item_qty ) || (float) $item_qty <= 0 || (float) $item_qty !== (float) WPCleverWooco_Helper::clean_ids_number( $item_qty ) ) {
+                            wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
+
+                            return false;
+                        }
+
                         if ( isset( $components[ $item_key ]['custom_qty'] ) && ( $components[ $item_key ]['custom_qty'] === 'yes' ) ) {
                             // custom qty
-                            if ( ! empty( $components[ $item_key ]['min'] ) && ( (float) $item['qty'] < (float) $components[ $item_key ]['min'] ) ) {
+                            if ( ! empty( $components[ $item_key ]['min'] ) && ( (float) $item_qty < (float) $components[ $item_key ]['min'] ) ) {
                                 wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
 
                                 return false;
                             }
 
-                            if ( ! empty( $components[ $item_key ]['max'] ) && ( (float) $item['qty'] > (float) $components[ $item_key ]['max'] ) ) {
+                            if ( ! empty( $components[ $item_key ]['max'] ) && ( (float) $item_qty > (float) $components[ $item_key ]['max'] ) ) {
                                 wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
 
                                 return false;
                             }
                         } else {
                             // fixed qty
-                            if ( isset( $components[ $item_key ]['qty'] ) && ( $components[ $item_key ]['qty'] != $item['qty'] ) ) {
+                            $fixed_qty = isset( $components[ $item_key ]['qty'] ) && $components[ $item_key ]['qty'] !== '' ? WPCleverWooco_Helper::clean_ids_number( $components[ $item_key ]['qty'] ) : WPCleverWooco_Helper::clean_ids_number( 1 );
+
+                            if ( (float) $fixed_qty !== (float) $item_qty ) {
                                 wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
 
                                 return false;
                             }
+                        }
+
+                        if ( ( $max_purchase = $item_product->get_max_purchase_quantity() ) && ( $max_purchase > 0 ) && ( (float) ( $item_qty * $qty ) > (float) $max_purchase ) ) {
+                            wc_add_notice( esc_html__( 'You cannot add this composite products to the cart.', 'wpc-composite-products' ), 'error' );
+
+                            return false;
                         }
 
                         if ( $item_product->is_sold_individually() && apply_filters( 'wooco_sold_individually_found_in_cart', true ) && self::check_in_cart( $item['id'] ) ) {
@@ -918,10 +1009,12 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             $edit_link = WPCleverWooco_Helper::get_setting( 'edit_link', 'no' ) === 'yes';
 
             if ( $edit_link && ! empty( $_REQUEST['wooco_update'] ) ) {
-                $edit_key = sanitize_key( wp_unslash( $_REQUEST['wooco_update'] ?? '' ) );
+                $edit_key = sanitize_key( wp_unslash( $_REQUEST['wooco_update'] ) );
 
-                if ( WC()->cart->get_cart_item( $edit_key ) ) {
-                    WC()->cart->remove_cart_item( $edit_key );
+                if ( apply_filters( 'wooco_disable_nonce_check', false, 'update' ) || ( isset( $_REQUEST['wooco_update_nonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_REQUEST['wooco_update_nonce'] ) ), 'wooco_update_' . $edit_key ) ) ) {
+                    if ( WC()->cart->get_cart_item( $edit_key ) ) {
+                        WC()->cart->remove_cart_item( $edit_key );
+                    }
                 }
             }
 
@@ -954,16 +1047,23 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                 // save the current key associated with wooco_parent_key
                 WC()->cart->cart_contents[ $cart_item_key ]['wooco_key'] = $cart_item_key;
 
+                $quantity = WPCleverWooco_Helper::clean_ids_number( $quantity );
+
+                if ( $quantity <= 0 ) {
+                    return;
+                }
+
                 // add child products
                 $count = 0; // for the same component product
 
                 foreach ( $items as $item ) {
                     $count ++;
-                    $item_id  = $item['id'];
-                    $item_qty = $item['qty'];
-                    $item_key = $item['key'];
+                    $item_id  = absint( $item['id'] ?? 0 );
+                    $item_qty = WPCleverWooco_Helper::clean_ids_number( $item['qty'] ?? 0 );
+                    $item_key = $item['key'] ?? '';
+                    $add_qty  = WPCleverWooco_Helper::clean_ids_number( $item_qty * $quantity );
 
-                    if ( isset( $components[ $item_key ] ) && ( $item_id > 0 ) && ( $item_qty > 0 ) && ( $item_product = wc_get_product( $item_id ) ) && ( 'trash' !== $item_product->get_status() ) ) {
+                    if ( isset( $components[ $item_key ] ) && ( $item_id > 0 ) && ( $item_qty > 0 ) && ( $add_qty > 0 ) && ( $item_product = wc_get_product( $item_id ) ) && ( 'trash' !== $item_product->get_status() ) ) {
                         $item_variation_id = 0;
                         $item_variation    = [];
 
@@ -997,7 +1097,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                     'wooco_parent_key' => $cart_item_key
                             ];
 
-                            $item_key = WC()->cart->add_to_cart( $item_id, $item_qty * $quantity, $item_variation_id, $item_variation, $item_data );
+                            $item_key = WC()->cart->add_to_cart( $item_id, $add_qty, $item_variation_id, $item_variation, $item_data );
 
                             if ( empty( $item_key ) ) {
                                 // can't add the composite product
@@ -1023,7 +1123,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                             }
                         } else {
                             // add to cart separately
-                            WC()->cart->add_to_cart( $item_id, $item_qty * $quantity, $item_variation_id, $item_variation );
+                            WC()->cart->add_to_cart( $item_id, $add_qty, $item_variation_id, $item_variation );
                             // remove main product
                             WC()->cart->remove_cart_item( $cart_item_key );
                         }
@@ -1085,8 +1185,21 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                     }
 
                     // sync quantity
-                    if ( ! empty( $cart_item['wooco_qty'] ) ) {
-                        WC()->cart->cart_contents[ $cart_item_key ]['quantity'] = $cart_item['wooco_qty'] * $cart_contents[ $parent_new_key ]['quantity'];
+                    if ( isset( $cart_item['wooco_qty'] ) && $cart_item['wooco_qty'] !== '' ) {
+                        $wooco_qty = WPCleverWooco_Helper::clean_ids_number( $cart_item['wooco_qty'] );
+
+                        if ( $wooco_qty <= 0 ) {
+                            unset( WC()->cart->cart_contents[ $cart_item_key ], $cart_contents[ $cart_item_key ] );
+                            continue;
+                        }
+
+                        $target_qty = WPCleverWooco_Helper::clean_ids_number( $wooco_qty * $cart_contents[ $parent_new_key ]['quantity'] );
+
+                        if ( $target_qty > 0 ) {
+                            WC()->cart->cart_contents[ $cart_item_key ]['wooco_qty'] = $wooco_qty;
+                            WC()->cart->cart_contents[ $cart_item_key ]['quantity']  = $target_qty;
+                            $cart_contents[ $cart_item_key ]['wooco_qty']            = $wooco_qty;
+                        }
                     }
                 }
 
@@ -1146,7 +1259,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
                                 $price += wc_get_price_to_display( $cart_contents[ $key ]['data'], [
                                         'price' => (float) apply_filters( 'wooco_component_product_price', $_price, $cart_contents[ $key ] ),
-                                        'qty'   => $cart_contents[ $key ]['wooco_qty']
+                                        'qty'   => WPCleverWooco_Helper::clean_ids_number( $cart_contents[ $key ]['wooco_qty'] ?? 0 )
                                 ] );
                             }
                         }
@@ -1378,7 +1491,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             if ( ! empty( $item_session_values['wooco_parent_id'] ) ) {
                 $cart_item['wooco_parent_id']  = $item_session_values['wooco_parent_id'];
                 $cart_item['wooco_pos']        = $item_session_values['wooco_pos'] ?? '';
-                $cart_item['wooco_qty']        = $item_session_values['wooco_qty'] ?? '';
+                $cart_item['wooco_qty']        = isset( $item_session_values['wooco_qty'] ) && $item_session_values['wooco_qty'] !== '' ? WPCleverWooco_Helper::clean_ids_number( $item_session_values['wooco_qty'] ) : '';
                 $cart_item['wooco_price']      = $item_session_values['wooco_price'] ?? '';
                 $cart_item['wooco_component']  = $item_session_values['wooco_component'] ?? '';
                 $cart_item['wooco_parent_key'] = $item_session_values['wooco_parent_key'] ?? '';
@@ -1457,8 +1570,12 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
             self::show_items();
 
             $edit_link = WPCleverWooco_Helper::get_setting( 'edit_link', 'no' ) === 'yes';
-            $edit_ids  = isset( $_GET['edit'] ) ? array_filter( explode( ',', WPCleverWooco_Helper::clean_ids( (string) base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ?? '' ) ) ) ) ) ) : [];
-            $edit_key  = sanitize_key( wp_unslash( $_GET['key'] ?? '' ) );
+            $edit_ids  = [];
+            $edit_key  = isset( $_GET['key'] ) ? sanitize_key( wp_unslash( $_GET['key'] ) ) : '';
+
+            if ( $edit_link && ! empty( $edit_key ) && isset( $_GET['edit'] ) && ( apply_filters( 'wooco_disable_nonce_check', false, 'edit' ) || ( isset( $_GET['_nonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_nonce'] ) ), 'wooco_edit_' . $edit_key ) ) ) ) {
+                $edit_ids = array_filter( explode( ',', WPCleverWooco_Helper::clean_ids( (string) base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ) ) ) ) ) );
+            }
 
             if ( $edit_link && ! empty( $edit_ids ) && ! empty( $edit_key ) ) {
                 // edit cart item
@@ -1469,7 +1586,9 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                     $quantity   = ( $cart_item = WC()->cart->get_cart_item( $edit_key ) ) ? $cart_item['quantity'] : 1;
                     echo '<form class="cart" action="' . esc_url( wc_get_cart_url() ) . '" method="post" enctype="multipart/form-data">';
                     echo '<input type="hidden" name="wooco_ids" class="wooco-ids wooco-ids-' . esc_attr( $product_id ) . '" value=""/>';
+                    echo '<input type="hidden" name="wooco_nonce" value="' . esc_attr( wp_create_nonce( 'wooco_nonce' ) ) . '"/>';
                     echo '<input type="hidden" name="wooco_update" value="' . esc_attr( $edit_key ) . '"/>';
+                    echo '<input type="hidden" name="wooco_update_nonce" value="' . esc_attr( wp_create_nonce( 'wooco_update_' . $edit_key ) ) . '"/>';
                     echo '<input type="hidden" name="quantity" value="' . esc_attr( $quantity ) . '"/>';
                     echo '<button type="submit" name="add-to-cart" value="' . esc_attr( $product_id ) . '" class="single_add_to_cart_button button alt">' . esc_html( WPCleverWooco_Helper::localization( 'cart_item_update', esc_html__( 'Update', 'wpc-composite-products' ) ) ) . '</button>';
                     echo '</form>';
@@ -1485,6 +1604,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
             if ( $product && $product->is_type( 'composite' ) ) {
                 echo '<input type="hidden" name="wooco_ids" class="wooco-ids wooco-ids-' . esc_attr( $product->get_id() ) . '" value=""/>';
+                echo '<input type="hidden" name="wooco_nonce" value="' . esc_attr( wp_create_nonce( 'wooco_nonce' ) ) . '"/>';
             }
         }
 
@@ -1636,18 +1756,30 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
 
             $order      = 1;
             $product_id = $product->get_id();
-            $df_ids     = isset( $_GET['df'] ) ? explode( ',', sanitize_text_field( wp_unslash( $_GET['df'] ?? '' ) ) ) : [];
-            $edit_ids   = isset( $_GET['edit'] ) ? array_filter( explode( ',', WPCleverWooco_Helper::clean_ids( (string) base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ?? '' ) ) ) ) ) ) : [];
+            $df_ids     = [];
+            $edit_ids   = [];
+            $edit_link  = WPCleverWooco_Helper::get_setting( 'edit_link', 'no' ) === 'yes';
+            $edit_key   = isset( $_GET['key'] ) ? sanitize_key( wp_unslash( $_GET['key'] ) ) : '';
 
-            if ( ! empty( $edit_ids ) ) {
-                // ignore $df_ids
-                $df_ids = [];
+            if ( $edit_link && ! empty( $edit_key ) && isset( $_GET['edit'] ) && ( apply_filters( 'wooco_disable_nonce_check', false, 'edit' ) || ( isset( $_GET['_nonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_nonce'] ) ), 'wooco_edit_' . $edit_key ) ) ) ) {
+                $edit_ids = array_filter( explode( ',', WPCleverWooco_Helper::clean_ids( (string) base64_decode( sanitize_text_field( wp_unslash( $_GET['edit'] ) ) ) ) ) );
+            }
+
+            if ( empty( $edit_ids ) && isset( $_GET['df'] ) ) {
+                $df_ids = array_map( 'absint', explode( ',', sanitize_text_field( wp_unslash( $_GET['df'] ) ) ) );
             }
 
             do_action( 'wooco_before_wrap', $product );
 
-            if ( ! WPCleverWooco_Helper::enable_cache( 'show_items' ) || ( false === ( $show_items = get_transient( 'wooco_show_items_' . $product_id ) ) ) ) {
-                ob_start();
+            $use_cache  = WPCleverWooco_Helper::enable_cache( 'show_items' ) && empty( $df_ids ) && empty( $edit_ids );
+            $show_items = $use_cache ? get_transient( 'wooco_show_items_' . $product_id ) : false;
+
+            if ( false !== $show_items ) {
+                echo wp_kses( (string) $show_items, WPCleverWooco_Helper::get_kses_allowed_html() );
+            } else {
+                if ( $use_cache ) {
+                    ob_start();
+                }
 
                 // Batch load all post meta of this product into WP object cache
                 // so subsequent get_post_meta calls don't need individual database hits
@@ -1706,7 +1838,9 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                             'total-max'     => $total_limit && $total_limit_max ? $total_limit_max : '-1'
                     ], $product );
 
-                    echo '<div class="' . esc_attr( apply_filters( 'wooco_components_class', 'wooco_components wooco-components', $product ) ) . '" ' . WPCleverWooco_Helper::data_attributes( $components_attrs ) . '>';
+                    echo '<div class="' . esc_attr( apply_filters( 'wooco_components_class', 'wooco_components wooco-components', $product ) ) . '"';
+                    WPCleverWooco_Helper::print_data_attributes( $components_attrs );
+                    echo '>';
 
                     foreach ( $components as $key => $component ) {
                         $component_type = $component['type'] ?? '';
@@ -1724,7 +1858,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                         $component['default'] = $component_default;
                         $component_required   = isset( $component['optional'] ) && ( $component['optional'] === 'no' );
                         $component_multiple   = isset( $component['multiple'] ) && ( $component['multiple'] === 'yes' );
-                        $component_qty        = (float) ( $component['qty'] ?? 1 );
+                        $component_qty        = WPCleverWooco_Helper::clean_ids_number( $component['qty'] ?? 1 );
                         $component_custom_qty = isset( $component['custom_qty'] ) && $component['custom_qty'] === 'yes';
                         $component_exclude    = $component['exclude'] ?? [];
                         $component_orderby    = (string) ( $component['orderby'] ?? 'default' );
@@ -1831,7 +1965,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                     'key'           => $key,
                                     'name'          => $component['name'],
                                     'id'            => '-1',
-                                    'qty'           => $component['qty'],
+                                    'qty'           => $component_qty,
                                     'm-min'         => ! empty( $component['m_min'] ) ? (float) $component['m_min'] : '0',
                                     'm-max'         => ! empty( $component['m_max'] ) ? (float) $component['m_max'] : '10000',
                                     'price'         => '0',
@@ -1844,7 +1978,9 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                     'count'         => count( $component_products )
                             ], $component, $product );
 
-                            echo '<div class="wooco_component_product" ' . WPCleverWooco_Helper::data_attributes( $component_product_attrs ) . '>';
+                            echo '<div class="wooco_component_product"';
+                            WPCleverWooco_Helper::print_data_attributes( $component_product_attrs );
+                            echo '>';
 
                             if ( $checkbox && $component_dropdown ) {
                                 $components_checked = $checked || $component_required;
@@ -1889,7 +2025,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                         if ( str_contains( $edit_id, '/' . $key ) ) {
                                                             $edit_id_arr  = explode( '/', $edit_id );
                                                             $edit_product = absint( $edit_id_arr[0] ?? 0 );
-                                                            $edit_qty     = (float) ( $edit_id_arr[1] ?? 1 );
+                                                            $edit_qty     = WPCleverWooco_Helper::clean_ids_number( $edit_id_arr[1] ?? 1 );
 
                                                             if ( $edit_product === $component_product['id'] ) {
                                                                 $item_selected            = true;
@@ -1902,7 +2038,9 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                     $item_selected = apply_filters( 'wooco_component_product_selected', isset( $component['default'] ) && ( $component['default'] == $component_product['id'] ), $component_product, $component );
                                                 }
 
-                                                echo '<div class="wooco_component_product_selection_list_item wooco_component_product_selection_item ' . ( $item_selected || $one_required ? 'wooco_item_selected' : '' ) . '" ' . WPCleverWooco_Helper::data_attributes( $component_product ) . '>';
+                                                echo '<div class="wooco_component_product_selection_list_item wooco_component_product_selection_item ' . esc_attr( $item_selected || $one_required ? 'wooco_item_selected' : '' ) . '"';
+                                                WPCleverWooco_Helper::print_data_attributes( $component_product );
+                                                echo '>';
                                                 echo '<div class="wooco_component_product_selection_list_item_choose"><span></span></div>';
                                                 echo '<div class="wooco_component_product_selection_list_item_image">' . wp_kses_post( apply_filters( 'wooco_component_product_image', $component_product_obj->get_image(), $component_product_obj ) ) . '</div>';
                                                 echo '<div class="wooco_component_product_selection_list_item_info">';
@@ -1937,7 +2075,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                     echo '<div class="wooco_component_product_selection_list_item_qty wooco_component_product_selection_item_qty wooco-qty-wrap">';
                                                     echo '<span class="wooco-qty-input">';
                                                     echo $plus_minus ? '<span class="wooco_component_product_qty_btn wooco_component_product_qty_minus wooco-minus">-</span>' : '';
-                                                    echo woocommerce_quantity_input( [
+                                                    woocommerce_quantity_input( [
                                                             'input_value' => $qty,
                                                             'min_value'   => $min,
                                                             'max_value'   => $max,
@@ -1955,7 +2093,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                             ], $component ),
                                                             'input_name'  => 'wooco_qty_' . $order . '_' . $_order
                                                         // compatible with WPC Product Quantity
-                                                    ], $component_product_obj, false );
+                                                    ], $component_product_obj );
                                                     echo $plus_minus ? '<span class="wooco_component_product_qty_btn wooco_component_product_qty_plus wooco-plus">+</span>' : '';
                                                     echo '</span>';
                                                     echo '</div>';
@@ -1988,7 +2126,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                         if ( str_contains( $edit_id, '/' . $key ) ) {
                                                             $edit_id_arr  = explode( '/', $edit_id );
                                                             $edit_product = absint( $edit_id_arr[0] ?? 0 );
-                                                            $edit_qty     = (float) ( $edit_id_arr[1] ?? 1 );
+                                                            $edit_qty     = WPCleverWooco_Helper::clean_ids_number( $edit_id_arr[1] ?? 1 );
 
                                                             if ( $edit_product === $component_product['id'] ) {
                                                                 $item_selected            = true;
@@ -2001,7 +2139,9 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                     $item_selected = apply_filters( 'wooco_component_product_selected', isset( $component['default'] ) && ( $component['default'] == $component_product['id'] ), $component_product, $component );
                                                 }
 
-                                                echo '<div class="wooco_component_product_selection_grid_item wooco_component_product_selection_item ' . ( $item_selected || $one_required ? 'wooco_item_selected' : '' ) . '" ' . WPCleverWooco_Helper::data_attributes( $component_product ) . '>';
+                                                echo '<div class="wooco_component_product_selection_grid_item wooco_component_product_selection_item ' . esc_attr( $item_selected || $one_required ? 'wooco_item_selected' : '' ) . '"';
+                                                WPCleverWooco_Helper::print_data_attributes( $component_product );
+                                                echo '>';
                                                 echo '<div class="wooco_component_product_selection_grid_item_image">' . wp_kses_post( apply_filters( 'wooco_component_product_image', $component_product_obj->get_image(), $component_product_obj ) ) . '</div>';
                                                 echo '<div class="wooco_component_product_selection_grid_item_info">';
                                                 echo '<div class="wooco_component_product_selection_grid_item_name">' . wp_kses_post( $component_product['name'] ) . '</div>';
@@ -2034,7 +2174,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                     echo '<div class="wooco_component_product_selection_grid_item_qty wooco_component_product_selection_item_qty wooco-qty-wrap">';
                                                     echo '<span class="wooco-qty-input">';
                                                     echo $plus_minus ? '<span class="wooco_component_product_qty_btn wooco_component_product_qty_minus wooco-minus">-</span>' : '';
-                                                    echo woocommerce_quantity_input( [
+                                                    woocommerce_quantity_input( [
                                                             'input_value' => $qty,
                                                             'min_value'   => $min,
                                                             'max_value'   => $max,
@@ -2052,7 +2192,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                             ], $component ),
                                                             'input_name'  => 'wooco_qty_' . $order . '_' . $_order
                                                         // compatible with WPC Product Quantity
-                                                    ], $component_product_obj, false );
+                                                    ], $component_product_obj );
                                                     echo $plus_minus ? '<span class="wooco_component_product_qty_btn wooco_component_product_qty_plus wooco-plus">+</span>' : '';
                                                     echo '</span>';
                                                     echo '</div>';
@@ -2081,7 +2221,9 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                             id="<?php echo esc_attr( 'wooco_component_product_select_' . $order ); ?>">
                                         <?php
                                         if ( ! $checkbox && ( ! $component_required || $option_none_required ) && ! $one_required ) {
-                                            echo '<option value="-1" ' . WPCleverWooco_Helper::data_attributes( $option_none_data ) . '>' . esc_html( $option_none_label ) . '</option>';
+                                            echo '<option value="-1"';
+                                            WPCleverWooco_Helper::print_data_attributes( $option_none_data );
+                                            echo '>' . esc_html( $option_none_label ) . '</option>';
                                         }
 
                                         foreach ( $component_products as $component_product ) {
@@ -2093,7 +2235,7 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                     if ( str_contains( $edit_id, '/' . $key ) ) {
                                                         $edit_id_arr  = explode( '/', $edit_id );
                                                         $edit_product = absint( $edit_id_arr[0] ?? 0 );
-                                                        $edit_qty     = (float) ( $edit_id_arr[1] ?? 1 );
+                                                        $edit_qty     = WPCleverWooco_Helper::clean_ids_number( $edit_id_arr[1] ?? 1 );
 
                                                         if ( $edit_product === $component_product['id'] ) {
                                                             $item_selected         = true;
@@ -2106,7 +2248,9 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                                                 $item_selected = apply_filters( 'wooco_component_product_selected', isset( $component['default'] ) && ( $component['default'] == $component_product['id'] ), $component_product, $component );
                                             }
 
-                                            echo '<option value="' . esc_attr( $component_product['purchasable'] === 'yes' ? $component_product['id'] : 0 ) . '" ' . WPCleverWooco_Helper::data_attributes( $component_product ) . ' ' . esc_attr( $component_product['purchasable'] !== 'yes' ? 'disabled' : '' ) . ' ' . esc_attr( $item_selected ? 'selected' : '' ) . '>' . esc_html( $component_product['name'] ) . '</option>';
+                                            echo '<option value="' . esc_attr( $component_product['purchasable'] === 'yes' ? $component_product['id'] : 0 ) . '"';
+                                            WPCleverWooco_Helper::print_data_attributes( $component_product );
+                                            echo ' ' . esc_attr( $component_product['purchasable'] !== 'yes' ? 'disabled' : '' ) . ' ' . esc_attr( $item_selected ? 'selected' : '' ) . '>' . esc_html( $component_product['name'] ) . '</option>';
                                         }
                                         ?>
                                     </select>
@@ -2184,15 +2328,15 @@ if ( ! class_exists( 'WPCleverWooco' ) && class_exists( 'WC_Product' ) ) {
                     echo '</div>';
                 }
 
-                $show_items = ob_get_clean();
-
                 // Prime WP post cache for all products in selection - optimization for shop loop/mini-cart
-                if ( WPCleverWooco_Helper::enable_cache( 'show_items' ) ) {
-                    set_transient( 'wooco_show_items_' . $product_id, $show_items, 24 * HOUR_IN_SECONDS );
+                if ( $use_cache ) {
+                    $show_items = ob_get_flush();
+
+                    if ( false !== $show_items ) {
+                        set_transient( 'wooco_show_items_' . $product_id, $show_items, 24 * HOUR_IN_SECONDS );
+                    }
                 }
             }
-
-            echo $show_items;
 
             do_action( 'wooco_after_wrap', $product );
         }
